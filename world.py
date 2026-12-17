@@ -1,0 +1,191 @@
+import pygame
+import sys
+import random
+from enum import Enum, auto
+
+PLANT_SIZE = 5
+
+class AnimalState(Enum):
+    WANDER = auto()
+    FLEE = auto()
+    FOOD = auto()
+    NONE = auto()
+
+class World:
+    def __init__(self, width, height):
+        self.width = width
+        self.height = height
+        self.plants = []
+        self.new_plants = []
+        self.herbivore = []
+        self.new_herbivore = []
+
+    def create_plants(self):
+        for _ in range(50):
+            self.plants.append(Plant(pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))))
+
+    def create_herbivore(self):
+        for _ in range(1):
+            self.herbivore.append(Herbivore(pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))))
+
+    def update_animal(self, animal, food, new_animal, dt):
+        for i in animal:
+            if i.detect_food(food):
+                i.wander(self)
+            if i.food in food:
+                if i.reached_food():
+                    self.plants.remove(i.food)
+                    i.food = None
+                    continue
+            if i.can_reproduce():
+                i.reproduce()
+                new_animal.append(Herbivore(i.pos))
+            if i.die():
+                animal.remove(i)
+            i.update(dt)
+
+        for i in new_animal:
+            animal.append(i)
+        new_animal.clear()
+    
+    def update(self, dt):
+        for i in self.plants:
+            i.update(dt)
+            if i.can_reproduce():
+                i.reproduce()
+                new_pos = pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE)) - i.pos
+                new_plant = Plant(i.pos + new_pos/random.randint(5, 10))
+                self.new_plants.append(new_plant)
+        for i in self.new_plants:
+            self.plants.append(i)
+        self.new_plants.clear()
+
+        self.update_animal(self.herbivore, self.plants, self.new_herbivore, dt)
+
+
+    def draw(self, surface):
+        surface.fill((35, 65, 40))
+        for i in self.plants:
+            pygame.draw.rect(surface, i.color, i.rect)
+        for i in self.herbivore:
+            pygame.draw.rect(surface, i.color, i.rect)
+
+class Organism():
+    def __init__(self, pos, size, color, energy, maximum_energy, reproduction_cost, reproduction_minimum):
+        self.pos = pygame.Vector2(pos.x, pos.y)
+        self.rect = pygame.Rect(pos, size)
+        self.color = color
+        self.energy = energy
+        self.maximum_energy = maximum_energy
+        self.reproduction_cost = reproduction_cost
+        self.reproduction_minimum = reproduction_minimum
+
+    def can_reproduce(self):
+        if self.energy>=self.reproduction_minimum:
+            return True
+        else:
+            return False
+        
+    def reproduce(self):
+        self.energy -= self.reproduction_minimum
+
+class Animal(Organism):
+    def __init__(self, pos, size, color, energy, maximum_energy, reproduction_cost, reproduction_minimum, detection_radius, eat_radius, velocity, speed, food, wander_pos, wander_speed, current_state, energy_expended):
+        super().__init__(pos, size, color, energy, maximum_energy, reproduction_cost, reproduction_minimum)
+        self.detection_radius = detection_radius
+        self.eat_radius = eat_radius
+        self.velocity = velocity
+        self.speed = speed
+        self.food = food
+        self.wander_pos = wander_pos
+        self.wander_speed = wander_speed
+        self.current_state = current_state
+        self.energy_expended = energy_expended
+
+    def update(self, dt):
+        if self.current_state == AnimalState.FOOD:
+            self.velocity = (self.food.pos - self.pos).normalize()*self.speed
+        elif self.current_state == AnimalState.WANDER:
+            self.velocity = (self.wander_pos - self.pos).normalize()*self.wander_speed
+        self.pos += self.velocity*dt
+        self.rect.x = self.pos.x
+        self.rect.y = self.pos.y
+        self.energy -= self.energy_expended*dt
+
+    def detect_food(self, world_plants):
+        random.shuffle(world_plants)
+        for i in world_plants:
+            dist = self.pos.distance_to(i.pos)
+            if dist<self.detection_radius:
+                self.food = i
+                self.velocity = (i.pos - self.pos).normalize()*self.speed
+                self.current_state = AnimalState.FOOD
+                return False
+        self.food = None
+        self.current_state = AnimalState.WANDER
+        return True
+    
+
+    def wander(self, world):
+        if self.wander_pos.distance_to(self.pos)<1:
+            self.wander_pos = pygame.Vector2(random.randint(0, world.width), random.randint(0, world.height))
+            if((self.wander_pos - self.pos) != pygame.Vector2(0,0)):
+                self.velocity = (self.wander_pos - self.pos).normalize()*self.wander_speed
+
+    def reached_food(self):
+        if self.pos.distance_to(self.food.pos)<self.eat_radius:
+            self.energy += self.food.energy
+            self.velocity = pygame.Vector2(0, 0)
+            return True
+        return False
+
+    def die(self):
+        if self.energy<=0:
+            return True
+        return False
+
+class Carnivore(Animal):
+    def __init__(self, pos):
+        super().__init__(pos, pygame.Vector2(5, 5), (252, 3, 3), 10, 30, 20, 20, 200, 1, pygame.Vector2(0,0), 100, None, pygame.Vector2(0,0), 30, AnimalState.NONE, 1.5)
+
+class Plant(Organism):
+    def __init__(self, pos):
+        super().__init__(pos, pygame.Vector2(PLANT_SIZE, PLANT_SIZE), (0, 230, 50), 1, 30, 20, 20)
+        self.growth_rate = 1
+
+    def update(self, dt):
+        self.energy = min(self.maximum_energy, self.energy + self.growth_rate*dt)
+
+class Herbivore(Animal):
+    def __init__(self, pos):
+        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 20, 20, 200, 1, pygame.Vector2(0,0), 100, None, pygame.Vector2(0,0), 30, AnimalState.NONE, 1.5)
+
+def main():
+    pygame.init()
+
+    WIDTH = 1000
+    HEIGHT = 700
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    world = World(WIDTH, HEIGHT)
+    world.create_plants()
+    world.create_herbivore()
+    clock = pygame.time.Clock()
+    running = True
+
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+
+        dt = clock.tick(60)/1000
+
+        world.update(dt)
+        world.draw(screen)
+
+        pygame.display.flip()
+
+    pygame.quit()
+    sys.exit()
+
+if __name__ == "__main__":
+    main()
