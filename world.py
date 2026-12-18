@@ -9,7 +9,6 @@ class AnimalState(Enum):
     WANDER = auto()
     FLEE = auto()
     FOOD = auto()
-    NONE = auto()
 
 class World:
     def __init__(self, width, height):
@@ -21,25 +20,27 @@ class World:
         self.new_herbivore = []
 
     def create_plants(self):
-        for _ in range(50):
+        for _ in range(40):
             self.plants.append(Plant(pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))))
 
     def create_herbivore(self):
-        for _ in range(1):
+        for _ in range(20):
             self.herbivore.append(Herbivore(pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))))
 
     def update_animal(self, animal, food, new_animal, dt):
         for i in animal:
-            if i.detect_food(food):
-                i.wander(self)
+            if i.detect_food(food) and i.wander_pos.distance_to(i.pos)<10:
+                i.new_wander(self)
             if i.food in food:
                 if i.reached_food():
                     self.plants.remove(i.food)
                     i.food = None
-                    continue
+            else:
+                i.current_state = AnimalState.WANDER
+                i.food = None
             if i.can_reproduce():
                 i.reproduce()
-                new_animal.append(Herbivore(i.pos))
+                new_animal.append(Herbivore(i.pos + pygame.Vector2(random.randint(0, 20), random.randint(0, 20))))
             if i.die():
                 animal.remove(i)
             i.update(dt)
@@ -54,7 +55,7 @@ class World:
             if i.can_reproduce():
                 i.reproduce()
                 new_pos = pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE)) - i.pos
-                new_plant = Plant(i.pos + new_pos/random.randint(5, 10))
+                new_plant = Plant(i.pos + new_pos/random.randint(3, 6))
                 self.new_plants.append(new_plant)
         for i in self.new_plants:
             self.plants.append(i)
@@ -106,36 +107,40 @@ class Animal(Organism):
         if self.current_state == AnimalState.FOOD:
             self.velocity = (self.food.pos - self.pos).normalize()*self.speed
         elif self.current_state == AnimalState.WANDER:
-            self.velocity = (self.wander_pos - self.pos).normalize()*self.wander_speed
+            if((self.wander_pos - self.pos).length()>2):
+                self.velocity = (self.wander_pos - self.pos).normalize()*self.wander_speed
         self.pos += self.velocity*dt
         self.rect.x = self.pos.x
         self.rect.y = self.pos.y
         self.energy -= self.energy_expended*dt
 
     def detect_food(self, world_plants):
-        random.shuffle(world_plants)
+        best_dist = self.detection_radius
         for i in world_plants:
             dist = self.pos.distance_to(i.pos)
-            if dist<self.detection_radius:
+            if dist<self.detection_radius and dist<=best_dist:
+                best_dist = dist
                 self.food = i
                 self.velocity = (i.pos - self.pos).normalize()*self.speed
                 self.current_state = AnimalState.FOOD
-                return False
+        if self.food != None:
+            return False
         self.food = None
         self.current_state = AnimalState.WANDER
         return True
     
 
-    def wander(self, world):
-        if self.wander_pos.distance_to(self.pos)<1:
-            self.wander_pos = pygame.Vector2(random.randint(0, world.width), random.randint(0, world.height))
-            if((self.wander_pos - self.pos) != pygame.Vector2(0,0)):
-                self.velocity = (self.wander_pos - self.pos).normalize()*self.wander_speed
+    def new_wander(self, world):
+        self.wander_pos = pygame.Vector2(random.randint(0, world.width), random.randint(0, world.height))
+        while((self.wander_pos - self.pos).length()<2):
+            self.wander(world)
+        self.velocity = (self.wander_pos - self.pos).normalize()*self.wander_speed
 
     def reached_food(self):
         if self.pos.distance_to(self.food.pos)<self.eat_radius:
             self.energy += self.food.energy
             self.velocity = pygame.Vector2(0, 0)
+            self.current_state = AnimalState.WANDER
             return True
         return False
 
@@ -146,19 +151,19 @@ class Animal(Organism):
 
 class Carnivore(Animal):
     def __init__(self, pos):
-        super().__init__(pos, pygame.Vector2(5, 5), (252, 3, 3), 10, 30, 20, 20, 200, 1, pygame.Vector2(0,0), 100, None, pygame.Vector2(0,0), 30, AnimalState.NONE, 1.5)
+        super().__init__(pos, pygame.Vector2(5, 5), (252, 3, 3), 10, 30, 20, 20, 200, 1, pygame.Vector2(0,0), 100, None, pygame.Vector2(0,0), 30, AnimalState.WANDER, 1.5)
 
 class Plant(Organism):
     def __init__(self, pos):
         super().__init__(pos, pygame.Vector2(PLANT_SIZE, PLANT_SIZE), (0, 230, 50), 1, 30, 20, 20)
-        self.growth_rate = 1
+        self.growth_rate = 30
 
     def update(self, dt):
         self.energy = min(self.maximum_energy, self.energy + self.growth_rate*dt)
 
 class Herbivore(Animal):
     def __init__(self, pos):
-        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 20, 20, 200, 1, pygame.Vector2(0,0), 100, None, pygame.Vector2(0,0), 30, AnimalState.NONE, 1.5)
+        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 20, 20, 200, 1, pygame.Vector2(0,0), 100, None, pos, 30, AnimalState.WANDER, 7)
 
 def main():
     pygame.init()
