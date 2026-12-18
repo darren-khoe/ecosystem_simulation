@@ -18,29 +18,35 @@ class World:
         self.new_plants = []
         self.herbivore = []
         self.new_herbivore = []
+        self.carnivore = []
+        self.new_carnivore = []
+
+    def create_carnivore(self):
+        for _ in range(5):
+            self.carnivore.append(Carnivore(pygame.Vector2(random.randint(0, self.width - 5), random.randint(0, self.height - 5))))
 
     def create_plants(self):
-        for _ in range(40):
+        for _ in range(80):
             self.plants.append(Plant(pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))))
 
     def create_herbivore(self):
-        for _ in range(20):
+        for _ in range(40):
             self.herbivore.append(Herbivore(pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))))
 
-    def update_animal(self, animal, food, new_animal, dt):
+    def update_animal(self, animal, food, new_animal, clas, dt):
         for i in animal:
             if i.detect_food(food) and i.wander_pos.distance_to(i.pos)<10:
                 i.new_wander(self)
             if i.food in food:
                 if i.reached_food():
-                    self.plants.remove(i.food)
+                    food.remove(i.food)
                     i.food = None
             else:
                 i.current_state = AnimalState.WANDER
                 i.food = None
             if i.can_reproduce():
                 i.reproduce()
-                new_animal.append(Herbivore(i.pos + pygame.Vector2(random.randint(0, 20), random.randint(0, 20))))
+                new_animal.append(clas(i.pos + pygame.Vector2(random.randint(0, 20), random.randint(0, 20))))
             if i.die():
                 animal.remove(i)
             i.update(dt)
@@ -61,14 +67,16 @@ class World:
             self.plants.append(i)
         self.new_plants.clear()
 
-        self.update_animal(self.herbivore, self.plants, self.new_herbivore, dt)
-
+        self.update_animal(self.herbivore, self.plants, self.new_herbivore, Herbivore, dt)
+        self.update_animal(self.carnivore, self.herbivore, self.new_carnivore, Carnivore, dt)
 
     def draw(self, surface):
         surface.fill((35, 65, 40))
         for i in self.plants:
             pygame.draw.rect(surface, i.color, i.rect)
         for i in self.herbivore:
+            pygame.draw.rect(surface, i.color, i.rect)
+        for i in self.carnivore:
             pygame.draw.rect(surface, i.color, i.rect)
 
 class Organism():
@@ -151,19 +159,19 @@ class Animal(Organism):
 
 class Carnivore(Animal):
     def __init__(self, pos):
-        super().__init__(pos, pygame.Vector2(5, 5), (252, 3, 3), 10, 30, 20, 20, 200, 1, pygame.Vector2(0,0), 100, None, pygame.Vector2(0,0), 30, AnimalState.WANDER, 1.5)
+        super().__init__(pos, pygame.Vector2(5, 5), (252, 3, 3), 10, 50, 40, 40, 200, 5, pygame.Vector2(0,0), 100, None, pos, 30, AnimalState.WANDER, 3)
 
 class Plant(Organism):
     def __init__(self, pos):
         super().__init__(pos, pygame.Vector2(PLANT_SIZE, PLANT_SIZE), (0, 230, 50), 1, 30, 20, 20)
-        self.growth_rate = 30
+        self.growth_rate = 17
 
     def update(self, dt):
         self.energy = min(self.maximum_energy, self.energy + self.growth_rate*dt)
 
 class Herbivore(Animal):
     def __init__(self, pos):
-        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 20, 20, 200, 1, pygame.Vector2(0,0), 100, None, pos, 30, AnimalState.WANDER, 7)
+        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 20, 20, 200, 2, pygame.Vector2(0,0), 100, None, pos, 30, AnimalState.WANDER, 3)
 
 def main():
     pygame.init()
@@ -174,6 +182,7 @@ def main():
     world = World(WIDTH, HEIGHT)
     world.create_plants()
     world.create_herbivore()
+    world.create_carnivore()
     clock = pygame.time.Clock()
     running = True
 
