@@ -32,86 +32,84 @@ class World:
     def create_plants(self):
         for _ in range(320):
             self.plants.append([])
-        for _ in range(200):
+        for _ in range(800):
             new_pos = pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))
             new_grid_pos = int(new_pos.x/50) + 20*int(new_pos.y/50)
             self.plants[new_grid_pos].append(Plant(new_pos))
 
     def create_herbivore(self):
-        for _ in range(60):
+        for _ in range(15):
             self.herbivore.append(Herbivore(pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))))
 
-    def update_animal(self, animal, food, new_animal, dead_animal, clas, dt):
-        for i in animal:
+    def update_carnivore(self, dt):
+        for i in self.carnivore:
             i.update(dt)
-            if i.detect_food(food) and i.wander_pos.distance_to(i.pos)<10:
+            if i.detect_food(self.herbivore) and i.wander_pos.distance_to(i.pos)<10:
                 i.new_wander(self)
-            if i.food in food:
+            if i.food in self.herbivore:
                 if i.reached_food():
-                    food.remove(i.food)
+                    self.herbivore.remove(i.food)
                     i.food = None
             else:
                 i.current_state = AnimalState.WANDER
                 i.food = None
-            classs = self.herbivore
-            if clas == Carnivore:
-                classs = self.carnivore
-            if i.can_reproduce() and len(animal) + len(new_animal)<400:
+            if i.can_reproduce() and (len(self.carnivore) + len(self.new_carnivore)<400 or True):
                 i.reproduce()
-                new_animal.append(clas(i.pos + pygame.Vector2(random.randint(0, 20), random.randint(0, 20))))
+                self.carnivore.append(Carnivore(i.pos + pygame.Vector2(random.randint(0, 20), random.randint(0, 20))))
             if i.die():
-                dead_animal.append(i)
-        for i in dead_animal:
-            animal.remove(i)
-        dead_animal.clear()
-        for i in new_animal:
-            animal.append(i)
-        new_animal.clear()
+                self.dead_carnivore.append(i)
+        for i in self.dead_carnivore:
+            self.carnivore.remove(i)
+        self.dead_carnivore.clear()
+        for i in self.new_carnivore:
+            self.carnivore.append(i)
+        self.new_carnivore.clear()
 
-    def update_herbivore(self, animal, food, new_animal, dead_animal, clas, dt):
-        for i in animal:
+    def update_herbivore(self, dt):
+        for i in self.herbivore:
             i.update(dt)
-            if i.detect_food(food) and i.wander_pos.distance_to(i.pos)<10:
+            if i.detect_food(self.plants) and i.wander_pos.distance_to(i.pos)<10:
                 i.new_wander(self)
-            if i.food in food[i.grid_pos]:
+            if i.food in self.plants[i.grid_pos]:
                 if i.reached_food():
-                    food[i.grid_pos].remove(i.food)
+                    self.plants[i.grid_pos].remove(i.food)
                     i.food = None
             else:
                 i.current_state = AnimalState.WANDER
                 i.food = None
-            classs = self.herbivore
-            if clas == Carnivore:
-                classs = self.carnivore
-            if i.can_reproduce() and len(animal) + len(new_animal)<600:
+            if i.can_reproduce() and (len(self.herbivore) + len(self.new_herbivore)<600 or True):
                 i.reproduce()
-                new_animal.append(clas(i.pos + pygame.Vector2(random.randint(0, 20), random.randint(0, 20))))
+                self.new_herbivore.append(Herbivore(i.pos + pygame.Vector2(random.randint(0, 20), random.randint(0, 20))))
             if i.die():
-                dead_animal.append(i)
-        for i in dead_animal:
-            animal.remove(i)
-        dead_animal.clear()
-        for i in new_animal:
-            animal.append(i)
-        new_animal.clear()
-
+                self.dead_herbivore.append(i)
+        for i in self.dead_herbivore:
+            self.herbivore.remove(i)
+        self.dead_herbivore.clear()
+        for i in self.new_herbivore:
+            self.herbivore.append(i)
+        self.new_herbivore.clear()
 
     def update(self, dt):
         for j in self.plants:
             for i in j:
+                grids_check = [0, -1, 1, 20, -20, -19, -21, 19, 21]
+                grid_pos_i = int(i.pos.x/50) + 20*int(i.pos.y/50)
+                density = len(self.plants[grid_pos_i]) + 1
+                i.growth_rate = i.growth_rate/density
                 i.update(dt)
-                if i.can_reproduce() and sum(len(row) for row in self.plants) + len(self.new_plants)<1000:
+                if i.can_reproduce() and (sum(len(row) for row in self.plants) + len(self.new_plants)<2000 or True):
                     i.reproduce()
                     new_pos = pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE)) - i.pos
                     new_scaled_pos = i.pos + new_pos/random.randint(3, 6)
                     new_plant = Plant(new_scaled_pos)
                     self.new_plants.append(new_plant)
+                i.growth_rate = i.growth_rate*density
         for i in self.new_plants:
             self.plants[int(i.pos.x/50) + 20*int(i.pos.y/50)].append(i)
         self.new_plants.clear()
 
-        self.update_herbivore(self.herbivore, self.plants, self.new_herbivore, self.dead_herbivore, Herbivore, dt)
-        self.update_animal(self.carnivore, self.herbivore, self.new_carnivore, self.dead_carnivore, Carnivore, dt)
+        self.update_herbivore(dt)
+        self.update_carnivore(dt)
 
     def draw(self, surface):
         surface.set_clip(self.world_rect)
@@ -213,14 +211,14 @@ class Carnivore(Animal):
 class Plant(Organism):
     def __init__(self, pos):
         super().__init__(pos, pygame.Vector2(PLANT_SIZE, PLANT_SIZE), (0, 230, 50), 1, 30, 20, 20)
-        self.growth_rate = 2*SPEED
+        self.growth_rate = 12.5*SPEED
 
     def update(self, dt):
         self.energy = min(self.maximum_energy, self.energy + self.growth_rate*dt)
 
 class Herbivore(Animal):
     def __init__(self, pos):
-        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 15, 15, 200, 1, pygame.Vector2(0,0), 10, None, pos, 3, AnimalState.WANDER, 0.3)
+        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 15, 15, 200, 2, pygame.Vector2(0,0), 10, None, pos, 3, AnimalState.WANDER, 0.3)
         self.grid_pos = 0
 
     def detect_food(self, world_plants):
@@ -228,7 +226,7 @@ class Herbivore(Animal):
         best_dist = self.detection_radius
         self_grid_pos = int(self.pos.x/50) + 20*int(self.pos.y/50)
         for j in grids_check:
-            if self_grid_pos + j<320 and self_grid_pos + j>0:
+            if self_grid_pos + j<320 and self_grid_pos + j>=0:
                 for i in world_plants[self_grid_pos + j]:
                     dist = self.pos.distance_to(i.pos)
                     if dist<self.detection_radius and dist<=best_dist:

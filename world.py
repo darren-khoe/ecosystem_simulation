@@ -30,11 +30,11 @@ class World:
             self.carnivore.append(Carnivore(pygame.Vector2(random.randint(0, self.width - 5), random.randint(0, self.height - 5))))
 
     def create_plants(self):
-        for _ in range(200):
+        for _ in range(800):
             self.plants.append(Plant(pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))))
 
     def create_herbivore(self):
-        for _ in range(60):
+        for _ in range(10):
             self.herbivore.append(Herbivore(pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))))
 
     def update_animal(self, animal, food, new_animal, dead_animal, clas, dt):
@@ -52,7 +52,7 @@ class World:
             classs = self.herbivore
             if clas == Carnivore:
                 classs = self.carnivore
-            if i.can_reproduce() and len(animal) + len(new_animal)<400:
+            if i.can_reproduce() and (len(animal) + len(new_animal)<400 or True):
                 i.reproduce()
                 new_animal.append(clas(i.pos + pygame.Vector2(random.randint(0, 20), random.randint(0, 20))))
             if i.die():
@@ -67,7 +67,7 @@ class World:
     def update(self, dt):
         for i in self.plants:
             i.update(dt)
-            if i.can_reproduce() and len(self.plants) + len(self.new_plants)<600:
+            if i.can_reproduce() and (len(self.plants) + len(self.new_plants)<600 or True):
                 i.reproduce()
                 new_pos = pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE)) - i.pos
                 new_plant = Plant(i.pos + new_pos/random.randint(3, 6))
@@ -185,7 +185,7 @@ class Plant(Organism):
 
 class Herbivore(Animal):
     def __init__(self, pos):
-        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 15, 15, 200, 1, pygame.Vector2(0,0), 10, None, pos, 3, AnimalState.WANDER, 0.3)
+        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 15, 15, 200, 2, pygame.Vector2(0,0), 10, None, pos, 3, AnimalState.WANDER, 0.3)
 
 
 def main():
