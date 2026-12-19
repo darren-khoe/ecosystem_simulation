@@ -5,6 +5,12 @@ from enum import Enum, auto
 
 PLANT_SIZE = 5
 SPEED = 10
+PLANT_NUM = 800
+PLANT_GROWTH_RATE = 12.5
+HERBIVORE_NUM = 15
+HERBIVORE_SPEED = 10
+CARNIVORE_NUM = 5
+CARNIVORE_SPEED = 11
 
 class AnimalState(Enum):
     WANDER = auto()
@@ -25,20 +31,35 @@ class World:
         self.dead_herbivore = []
         self.dead_carnivore = []
 
+    def reset(self):
+        self.plants.clear()
+        self.new_plants.clear()
+        self.herbivore.clear()
+        self.new_herbivore.clear()
+        self.carnivore.clear()
+        self.new_carnivore.clear()
+        self.dead_carnivore.clear()
+        self.dead_herbivore.clear()
+
+    def start(self):
+        self.create_carnivore()
+        self.create_herbivore()
+        self.create_plants()
+
     def create_carnivore(self):
-        for _ in range(5):
+        for _ in range(CARNIVORE_NUM):
             self.carnivore.append(Carnivore(pygame.Vector2(random.randint(0, self.width - 5), random.randint(0, self.height - 5))))
 
     def create_plants(self):
         for _ in range(320):
             self.plants.append([])
-        for _ in range(800):
+        for _ in range(PLANT_NUM):
             new_pos = pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))
             new_grid_pos = int(new_pos.x/50) + 20*int(new_pos.y/50)
             self.plants[new_grid_pos].append(Plant(new_pos))
 
     def create_herbivore(self):
-        for _ in range(15):
+        for _ in range(HERBIVORE_NUM):
             self.herbivore.append(Herbivore(pygame.Vector2(random.randint(0, self.width - PLANT_SIZE), random.randint(0, self.height - PLANT_SIZE))))
 
     def update_carnivore(self, dt):
@@ -166,8 +187,6 @@ class Animal(Organism):
         self.rect.x = self.pos.x
         self.rect.y = self.pos.y
         self.energy -= self.energy_expended*dt
-        
-
 
     def new_wander(self, world):
         self.wander_pos = pygame.Vector2(random.randint(0, world.width), random.randint(0, world.height))
@@ -191,7 +210,7 @@ class Animal(Organism):
 
 class Carnivore(Animal):
     def __init__(self, pos):
-        super().__init__(pos, pygame.Vector2(5, 5), (252, 3, 3), 10, 50, 40, 40, 200, 5, pygame.Vector2(0,0), 11, None, pos, 3, AnimalState.WANDER, 0.5)
+        super().__init__(pos, pygame.Vector2(5, 5), (252, 3, 3), 10, 50, 40, 40, 200, 5, pygame.Vector2(0,0), CARNIVORE_SPEED, None, pos, 3, AnimalState.WANDER, 0.5)
     def detect_food(self, world_plants):
         best_dist = self.detection_radius
         for i in world_plants:
@@ -211,14 +230,14 @@ class Carnivore(Animal):
 class Plant(Organism):
     def __init__(self, pos):
         super().__init__(pos, pygame.Vector2(PLANT_SIZE, PLANT_SIZE), (0, 230, 50), 1, 30, 20, 20)
-        self.growth_rate = 12.5*SPEED
+        self.growth_rate = PLANT_GROWTH_RATE*SPEED
 
     def update(self, dt):
         self.energy = min(self.maximum_energy, self.energy + self.growth_rate*dt)
 
 class Herbivore(Animal):
     def __init__(self, pos):
-        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 15, 15, 200, 2, pygame.Vector2(0,0), 10, None, pos, 3, AnimalState.WANDER, 0.3)
+        super().__init__(pos, pygame.Vector2(5, 5), (0, 70, 220), 10, 30, 15, 15, 200, 2, pygame.Vector2(0,0), HERBIVORE_SPEED, None, pos, 3, AnimalState.WANDER, 0.3)
         self.grid_pos = 0
 
     def detect_food(self, world_plants):
@@ -242,20 +261,87 @@ class Herbivore(Animal):
         self.current_state = AnimalState.WANDER
         return True
         
+class Interface:
+    def __init__(self, width, height, x, y):
+        self.width = width
+        self.height = height
+        self.x = x
+        self.y = y
 
+    def draw(self, surface):
+        pygame.draw.rect(surface, (255, 255, 255), (self.x, self.y, self.width, self.height))
+
+class Button:
+    def __init__(self, x, y, width, height, font, color, text, surface):
+        self.color = color
+        self.font = font
+        self.rect = pygame.Rect(x, y, width, height)
+        self.text = font.render(text, True, (0, 0, 0))
+        self.text_rect = self.text.get_rect(center=self.rect.center)
+        self.playing = False
+        self.surface = surface
+
+    def draw(self):
+        if self.playing:
+            self.text = self.font.render("STOP", True, (0, 0, 0))
+            self.color = (245, 66, 66)
+        else:
+            self.text = self.font.render("START", True, (0, 0, 0))
+            self.color = (66,245,99)
+        self.text_rect = self.text.get_rect(center=self.rect.center)
+        pygame.draw.rect(self.surface , self.color, self.rect)
+        self.surface.blit(self.text, self.text_rect)
+        pygame.display.flip()
+
+    def pressed(self, event, world):
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                if self.rect.collidepoint(event.pos):
+                    self.playing = not self.playing
+                    self.draw()
+                    if self.playing:
+                        world.start()
+                    else:
+                        world.reset()
+
+class Slider:
+    def __init__(self, x, y, width, minimum, maximum, value):
+        self.x = x
+        self.y = y
+        self.width = width
+        self.minimum = minimum
+        self.maximum = maximum
+        self.value = value
+        self.dragging = False
+
+    def get_pos(self):
+        pos = (self.value - self.minimum)/(self.maximum - self.minimum)*self.width
+        return pos
+
+    def get_value(self, mouse_x):
+        value = (mouse_x - self.x)/self.width
+        value = max(0, min(1, value))
+
+        self.value = self.minimum + value*(self.maximum-self.minimum)
+
+    def draw(self, surface):
+        handle_x
 
 def main():
     pygame.init()
 
-    WIDTH = 1200
+    WIDTH = 1300
     HEIGHT = 800
     WORLD_WIDTH = 1000
     WORLD_HEIGHT = 800
+    font = pygame.font.SysFont(None, 75)
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     world = World(WORLD_WIDTH, WORLD_HEIGHT)
-    world.create_plants()
-    world.create_herbivore()
-    world.create_carnivore()
+    interface = Interface(300, 800, 1000, 0)
+    play = Button(1000, 0, 300, 100, font, (66, 245, 99), "START", screen)
+    interface.draw(screen)
+    play.draw()
+
     clock = pygame.time.Clock()
     running = True
 
@@ -263,9 +349,9 @@ def main():
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
-
+            play.pressed(event, world)
+        
         dt = clock.tick(60)/1000
-
         world.update(dt)
         world.draw(screen)
 
